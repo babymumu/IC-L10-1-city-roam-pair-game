@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>城市冲刺游戏: 冬假挑战 (City Dash Game: Winter Break Challenge)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        /* Adjusted Grid Layout for bigger board */
+        .game-container {
+            display: grid;
+            grid-template-columns: 220px 1fr 220px; /* Reduced side panel width */
+            gap: 20px;
+            width: 100%;
+            max-width: 1450px; /* Slightly wider overall container */
+            height: 95vh;
+            max-height: 850px; /* Slightly taller overall container */
+            padding: 20px;
+        }
+
+        .panel {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        #game-board {
+            grid-template-columns: repeat(15, 1fr); /* 15x15 Board */
+            grid-template-rows: repeat(15, 1fr); /* 15x15 Board */
+            display: grid;
+            gap: 3px; /* Slightly smaller gap for denser board */
+            border-radius: 12px;
+            background-color: #a3b8c2;
+            padding: 10px;
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1) inset;
+        }
+
+        .grid-cell {
+            border-radius: 3px; /* Slightly smaller radius */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 8px; /* Smaller font for 15x15 */
+            font-weight: 600;
+            color: rgba(0,0,0,0.7);
+            text-align: center;
+            position: relative;
+            background-color: #dce4e9;
+            transition: transform 0.2s ease, box-shadow 0.2s;
+            line-height: 1.1; /* Tighter line height for space saving */
+        }
+        
+        .grid-cell.road {
+            background-color: #d1d5db;
+        }
+        
+        .grid-cell.moveable:hover {
+            background-color: #a7f3d0;
+            cursor: pointer;
+            transform: scale(1.1);
+            z-index: 10;
+        }
+        
+        .location {
+            font-size: 9px;
+            font-weight: bold;
+        }
+
+        .player-pawn {
+            position: absolute;
+            width: 25px; /* Slightly smaller pawn */
+            height: 25px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 8px rgba(0,0,0,0.3);
+            z-index: 20;
+            transition: top 0.3s ease-in-out, left 0.3s ease-in-out, background-color 0.3s, opacity 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+        }
+        
+        .player-pawn.active {
+            z-index: 21;
+            opacity: 1;
+        }
+
+        #player-1-pawn { background-color: #f59e0b; }
+        #player-2-pawn { background-color: #8b5cf6; }
+        
+        .player-icon {
+            width: 16px;
+            height: 16px;
+            color: white;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.2s;
+        }
+        
+        .btn-primary {
+            background-color: #3b82f6;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background-color: #2563eb;
+            transform: translateY(-2px);
+        }
+        
+        .btn-secondary {
+            background-color: #e5e7eb;
+            color: #1f2937;
+        }
+        
+        .btn-secondary:hover {
+            background-color: #d1d5db;
+        }
+        
+        .btn-disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        .card-modal {
+            padding: 25px;
+            border-radius: 12px;
+            border-top: 8px solid;
+        }
+
+        .task-card { border-color: #22c55e; }
+        .action-card { border-color: #3b82f6; }
+        .challenge-card { border-color: #ef4444; }
+
+        .transport-btn {
+            width: 100%;
+            text-align: left;
+            padding: 10px; /* Reduced padding */
+            margin-bottom: 6px; /* Reduced margin */
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            transition: all 0.2s;
+        }
+        .transport-btn:hover, .transport-btn.selected {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        .transport-btn.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <!-- Left Panel: Player Status (Shrunk) -->
+        <div class="panel">
+            <h2 id="player-turn-title" class="text-2xl font-bold mb-4 text-gray-800 transition-colors"></h2>
+            
+            <div class="mb-4">
+                <h3 class="text-lg font-semibold text-gray-700">💰 资金 (Money)</h3>
+                <p id="money-display" class="text-3xl font-bold text-green-600">¥150</p>
+            </div>
+
+            <div class="flex-grow min-h-0"> <!-- Added flex-grow and min-h-0 for controlled scrolling -->
+                <h3 class="text-lg font-semibold text-gray-700 mb-2">🛒 购物清单 (Shopping List)</h3>
+                <ul id="shopping-list-display" class="space-y-1 overflow-y-auto">
+                    <!-- Shopping list items will be injected here -->
+                </ul>
+            </div>
+            <div class="pt-4 mt-4 border-t border-gray-200">
+                 <button id="restart-btn" class="w-full btn btn-secondary">重新开始游戏 (Restart Game)</button>
+            </div>
+        </div>
+
+        <!-- Center Panel: Game Board (Expanded) -->
+        <div id="game-board-container" class="bg-white rounded-xl shadow-lg p-2">
+            <div id="game-board">
+                <!-- Grid cells are generated by JavaScript -->
+                <div id="player-1-pawn" class="player-pawn">
+                    <svg class="player-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-3.86 0-7 3.14-7 7 0 5.25 7 13 7 13s7-7.75 7-13c0-3.86-3.14-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                </div>
+                 <div id="player-2-pawn" class="player-pawn">
+                    <svg class="player-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-3.86 0-7 3.14-7 7 0 5.25 7 13 7 13s7-7.75 7-13c0-3.86-3.14-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Controls & Log (Shrunk) -->
+        <div class="panel">
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">游戏控制 (Game Controls)</h2>
+            
+            <div id="controls-section">
+                 <h3 class="text-lg font-semibold text-gray-700 mb-2">1. 选择交通工具 (Choose Transportation)</h3>
+                 <div id="transport-options">
+                    <!-- Transport buttons will be injected here -->
+                </div>
+                
+                <h3 class="text-lg font-semibold text-gray-700 mt-4 mb-2">2. 掷骰子 (Roll the Dice)</h3>
+                <div class="flex items-center space-x-4">
+                    <button id="dice-btn" class="btn btn-primary px-6 py-4 text-lg btn-disabled" disabled>掷骰子 (Roll!)</button>
+                    <div id="dice-result" class="text-5xl font-bold text-gray-800">?</div>
+                </div>
+                <p class="text-sm text-gray-500 mt-2">剩余步数 (Movement Left): <span id="movement-points" class="font-bold">0</span></p>
+            </div>
+
+            <div class="mt-4 flex-grow flex flex-col min-h-0">
+                <h3 class="text-lg font-semibold text-gray-700 mb-2">📜 游戏日志 (Game Log)</h3>
+                <div id="game-log" class="flex-grow bg-gray-100 rounded-lg p-3 text-sm text-gray-600 space-y-2 overflow-y-auto">
+                    <!-- Log messages will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-container"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- DOM ELEMENTS ---
+            const gameBoard = document.getElementById('game-board');
+            const playerPawns = [document.getElementById('player-1-pawn'), document.getElementById('player-2-pawn')];
+            const moneyDisplay = document.getElementById('money-display');
+            const shoppingListDisplay = document.getElementById('shopping-list-display');
+            const transportOptionsContainer = document.getElementById('transport-options');
+            const diceBtn = document.getElementById('dice-btn');
+            const diceResultDisplay = document.getElementById('dice-result');
+            const movementPointsDisplay = document.getElementById('movement-points');
+            const gameLog = document.getElementById('game-log');
+            const modalContainer = document.getElementById('modal-container');
+            const restartBtn = document.getElementById('restart-btn');
+            const playerTurnTitle = document.getElementById('player-turn-title');
+
+            // --- GAME CONSTANTS ---
+            const BOARD_SIZE = 15; // Increased Board Size to 15x15
+            
+            // Updated LOCATIONS for 15x15 board
+            const LOCATIONS = {
+                'home': { name: '家 (Home)', emoji: '🏠', coords: [{x:0, y:0}, {x:1, y:0}, {x:0, y:1}, {x:1, y:1}]},
+                'airport': { name: '飞机场 (Airport)', emoji: '✈️', coords: [{x:13, y:13}, {x:14, y:13}, {x:13, y:14}, {x:14, y:14}]},
+                'store': { name: '商店 (Store)', emoji: '🛍️', coords: [{x:13, y:0}, {x:14, y:0}, {x:13, y:1}, {x:14, y:1}]}, // Changed from Mall
+                'restaurant': { name: '饭馆 (Restaurant)', emoji: '🥟', coords: [{x:7, y:10}, {x:8, y:10}]}, // Changed from Food Street
+                'library': { name: '图书馆 (Library)', emoji: '📚', coords: [{x:0, y:13}, {x:1, y:13}, {x:0, y:14}, {x:1, y:14}]},
+                'cafe': { name: '咖啡馆 (Cafe)', emoji: '☕', coords: [{x:13, y:8}, {x:14, y:8}]}, // Changed from Hospital
+                'school': { name: '学校 (School)', emoji: '🎓', coords: [{x:0, y:7}, {x:1, y:7}]},
+                'stadium': { name: '球场 (Stadium)', emoji: '🏟️', coords: [{x:7, y:0}, {x:8, y:0}, {x:7, y:1}, {x:8, y:1}]}, // Changed from Park
+                'hs_rail': { name: '高铁车站 (High-Speed Rail Station)', emoji: '🚄', coords: [{x:7, y:13}, {x:8, y:13}]}, // Changed from Train Station
+            };
+
+            // Updated SPECIAL_SPACES for 15x15 board
+            const SPECIAL_SPACES = {
+                'task': { type: 'task', emoji: '❓', coords: [{x:4, y:10}, {x:10, y:4}, {x:2, y:10}] },
+                'action': { type: 'action', emoji: '❗', coords: [{x:6, y:6}, {x:10, y:12}, {x:12, y:9}] },
+                'challenge': { type: 'challenge', emoji: '🔥', coords: [{x:3, y:3}, {x:12, y:12}] },
+                'subway_red': { type: 'subway', line: 'red', emoji: '🚇', coords: [{x:2, y:8}, {x:13, y:3}] },
+                'subway_blue': { type: 'subway', line: 'blue', emoji: '🚇', coords: [{x:6, y:3}, {x:10, y:11}] },
+                'bike_rental': { type: 'bike_rental', emoji: '🚲', coords: [{x:10, y:2}, {x:3, y:7}]}
+            };
+
+            const TRANSPORT = {
+                'walk': { name: '走路 (Walk)', cost: 0, multiplier: 1 },
+                'bike': { name: '骑自行车 (Bike)', cost: 3, multiplier: 1, bonus: 2, requires: 'bike_rental' },
+                'bus': { name: '公共汽车 (Bus)', cost: 5, multiplier: 1, bonus: 2 },
+                'taxi': { name: '出租车 (Taxi)', cost: 20, multiplier: 3 },
+                'subway': { name: '地铁 (Subway)', cost: 10, special: true, requires: 'subway' }
+            };
+
+            // Updated SHOPPING LISTS with new items and locations
+            const SHOPPING_LISTS = [
+                {
+                    name: "寒假购物清单 (Winter Break List)",
+                    items: {
+                        'fēijī piào': { name: "飞机票 (Airplane Ticket)", location: 'airport', cost: 40, collected: false },
+                        'kùzi': { name: "裤子 (Pants)", location: 'store', cost: 20, collected: false }, // Changed from 礼物 to 裤子, location mall to store
+                        'shū': { name: "书 (Book)", location: 'library', cost: 10, collected: false },
+                        'jiǎozi': { name: "饺子 (Dumplings)", location: 'restaurant', cost: 10, collected: false }, // Changed from 小吃 to 饺子, location food_street to restaurant
+                    }
+                },
+                {
+                    name: "新年准备清单 (New Year Prep List)",
+                    items: {
+                         'gāotiě piào': { name: "高铁票 (High-Speed Rail Ticket)", location: 'hs_rail', cost: 30, collected: false }, // Changed from 火车票 to 高铁票, location train_station to hs_rail
+                         'qiúpiào': { name: "球票 (Game Ticket)", location: 'stadium', cost: 10, collected: false }, // Changed from 公园门票 to 球票, location park to stadium
+                         'kāfēi': { name: "咖啡 (Coffee)", location: 'cafe', cost: 15, collected: false }, // Changed from 药 to 咖啡, location hospital to cafe
+                         'chènshān': { name: "衬衫 (Shirt)", location: 'store', cost: 5, collected: false } // Changed from 卡片 to 衬衫, location mall to store
+                    }
+                }
+            ];
+
+            const CARDS = {
+                task: [
+                    { title: "对话挑战 (Conversation Challenge)", text: "说出从学校到商店的路线 (用 先...然后...). 成功获得 ¥20. (Describe the route from the School to the Store (using first... then...). Succeed to get ¥20.)", effect: (player) => { updateMoney(20, player); logMessage("任务成功! 获得 ¥20. (TASK SUCCESS! Gained ¥20.)"); } },
+                    { title: "买票 (Buy a Ticket)", text: "大声说: '你好, 我要买一张地铁票.' 获得一次免费地铁. (Say aloud: 'Hello, I want to buy a subway ticket.' Get one free subway ride.)", effect: (player) => { player.freeSubway = true; logMessage("任务成功! 下次乘坐地铁免费. (TASK SUCCESS! Next subway ride is free.)"); } },
+                    { title: "问路 (Ask for Directions)", text: "问 '请问, 去高铁车站怎么走?' 获得 5 额外步数. (Ask 'Excuse me, how do I get to the High-Speed Rail Station?' Get 5 extra movement points.)", effect: (player) => { player.movementPoints += 5; updateMovementPoints(player); logMessage("任务成功! 获得 5 额外步数. (TASK SUCCESS! Gained 5 movement points.)"); } },
+                ],
+                action: [
+                    { title: "爸爸送你! (Dad's Driving!)", text: "爸爸开车送你! 免费移动到任何地点. (Your dad is driving you! Move to any location for free.)", effect: (player) => { logMessage("行动: 爸爸送你! 点击任何地点免费移动. (ACTION: Dad's Driving! Click any location to move for free.)"); enableLocationTeleport(player); } },
+                    { title: "找到钱了! (Found Money!)", text: "你在路上找到了钱! 获得 ¥20. (You found money on the street! Gain ¥20.)", effect: (player) => { updateMoney(20, player); logMessage("行动: 找到钱了! 获得 ¥20. (ACTION: Found Money! Gained ¥20.)"); } },
+                    { title: "交通堵塞! (Traffic Jam!)", text: "糟糕, 堵车了! 失去 10 步数 (如果还有). (Oh no, a traffic jam! Lose 10 movement points (if you have them).)", effect: (player) => { player.movementPoints = Math.max(0, player.movementPoints - 10); updateMovementPoints(player); logMessage("行动: 交通堵塞! 失去步数. (ACTION: Traffic Jam! Lost movement points.)"); } },
+                    { title: "迷路了! (Got Lost!)", text: "你迷路了! 回到家. (You got lost! Return to Home.)", effect: (player) => { player.x = 0; player.y = 0; renderPlayers(); logMessage("行动: 迷路了! 回到家. (ACTION: Got Lost! Returned to Home.)"); } },
+                ],
+                challenge: [
+                    { title: "快速回答! (Quick Answer!)", text: "10秒内说出5种交通工具. 成功获得 ¥15, 失败失去 ¥5. (Name 5 types of transportation in 10 seconds. Success: +¥15, Fail: -¥5.)", effect: (player) => { updateMoney(15, player); logMessage("挑战成功! 获得 ¥15. (CHALLENGE SUCCESS! Gained ¥15.)"); } },
+                    { title: "造句! (Sentence Construction!)", text: "用 '或者' (huòzhě) 造一个句子. 成功获得 ¥15, 失败失去 ¥5. (Make a sentence using '或者' (or). Success: +¥15, Fail: -¥5.)", effect: (player) => { updateMoney(15, player); logMessage("挑战成功! 获得 ¥15. (CHALLENGE SUCCESS! Gained ¥15.)"); } },
+                ]
+            };
+
+            // --- GAME STATE ---
+            let players = [];
+            let gameState = {};
+            let boardData = [];
+            
+            // --- GAME LOGIC ---
+            function initGame() {
+                const availableLists = [...SHOPPING_LISTS];
+                players = [
+                    createPlayer(availableLists),
+                    createPlayer(availableLists),
+                ];
+
+                gameState = {
+                    currentPlayerIndex: 0,
+                    isMoving: false,
+                    isTeleporting: false,
+                    gameOver: false,
+                }
+                
+                gameLog.innerHTML = '';
+                
+                createBoardData();
+                renderBoard();
+                renderPlayers();
+
+                logMessage("欢迎来到城市冲刺 (双人游戏)! (Welcome to City Dash (2-Player Game)!)");
+                logMessage(`玩家 1 的任务是: ${players[0].shoppingList.name}`);
+                logMessage(`玩家 2 的任务是: ${players[1].shoppingList.name}`);
+                
+                startTurn();
+
+                showModal("欢迎来到城市冲刺! (Welcome to City Dash!)", 
+                    `这是一个双人游戏。你的目标是买完清单上的所有物品并回家。
+                    <br><br> 
+                    1. 选择你的交通工具 (Choose your mode of transportation).
+                    <br> 
+                    2. 掷骰子获得步数 (Roll the dice for movement points).
+                    <br> 
+                    3. 点击相邻的方格移动 (Click on adjacent squares to move).`, 
+                    "开始游戏 (Start Game)");
+            }
+
+            function createPlayer(listPool) {
+                // Ensure a random list is picked without duplication
+                const listIndex = Math.floor(Math.random() * listPool.length);
+                const shoppingList = listPool.splice(listIndex, 1)[0];
+                return {
+                    x: 0, y: 0, money: 150,
+                    shoppingList: JSON.parse(JSON.stringify(shoppingList)),
+                    movementPoints: 0, selectedTransport: null,
+                    freeSubway: false,
+                };
+            }
+
+            function startTurn() {
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                gameState.isMoving = false;
+                gameState.isTeleporting = false;
+                currentPlayer.selectedTransport = null;
+                
+                diceBtn.classList.add('btn-disabled');
+                diceBtn.disabled = true;
+                diceResultDisplay.textContent = '?';
+
+                updateUI();
+                logMessage(`--- 玩家 ${gameState.currentPlayerIndex + 1} 的回合 --- (Player ${gameState.currentPlayerIndex + 1}'s Turn)`);
+            }
+
+            function createBoardData() {
+                boardData = Array(BOARD_SIZE * BOARD_SIZE).fill(null).map(() => ({type: 'road'}));
+                
+                const placeItem = (item, x, y) => {
+                    const index = y * BOARD_SIZE + x;
+                    if (index >= 0 && index < boardData.length) {
+                        boardData[index] = { ...boardData[index], ...item };
+                    }
+                };
+                
+                Object.entries(LOCATIONS).forEach(([key, loc]) => {
+                    loc.coords.forEach(coord => {
+                        placeItem({ type: 'location', id: key, name: loc.name, emoji: loc.emoji }, coord.x, coord.y);
+                    });
+                });
+
+                Object.entries(SPECIAL_SPACES).forEach(([key, space]) => {
+                     space.coords.forEach(coord => {
+                        placeItem({ ...space, id: key }, coord.x, coord.y);
+                    });
+                });
+            }
+
+            function renderBoard() {
+                gameBoard.innerHTML = '';
+                playerPawns.forEach(pawn => gameBoard.appendChild(pawn));
+                boardData.forEach((cell, index) => {
+                    const cellEl = document.createElement('div');
+                    cellEl.classList.add('grid-cell');
+                    cellEl.dataset.index = index;
+                    
+                    if (cell.type === 'location') {
+                        cellEl.classList.add('location', `loc-${cell.id}`);
+                        // Optimized for 15x15 board: Display only Emoji and Chinese name
+                        const chineseName = cell.name.split(' (')[0]; 
+                        cellEl.innerHTML = `${cell.emoji}<br>${chineseName}`;
+                        cellEl.style.backgroundColor = getCellColor(cell.id);
+                    } else if (cell.type !== 'road') {
+                        cellEl.classList.add('special');
+                        cellEl.innerHTML = cell.emoji;
+                        cellEl.style.backgroundColor = getCellColor(cell.type);
+                    } else {
+                        cellEl.classList.add('road');
+                    }
+                    
+                    cellEl.addEventListener('click', () => handleCellClick(index));
+                    gameBoard.appendChild(cellEl);
+                });
+            }
+
+            function getCellColor(type) {
+                const colors = {
+                    home: '#fde68a', airport: '#a5f3fc', store: '#f9a8d4', // store
+                    restaurant: '#fca5a5', library: '#a7f3d0', cafe: '#bfdbfe', // cafe
+                    school: '#d8b4fe', stadium: '#bbf7d0', hs_rail: '#fed7aa', // stadium, hs_rail
+                    task: '#c7d2fe', action: '#bae6fd', challenge: '#fecaca',
+                    subway: '#e5e7eb', bike_rental: '#d4d4d8'
+                };
+                return colors[type] || '#d1d5db';
+            }
+            
+            function renderPlayers() {
+                const cellWidth = gameBoard.clientWidth / BOARD_SIZE;
+                const cellHeight = gameBoard.clientHeight / BOARD_SIZE;
+                const pawnSize = 25;
+                
+                players.forEach((p, index) => {
+                    const pawn = playerPawns[index];
+                    const offset = index === 0 ? -3 : 3;
+                    pawn.style.left = `${p.x * cellWidth + (cellWidth - pawnSize)/2 + offset}px`;
+                    pawn.style.top = `${p.y * cellHeight + (cellHeight - pawnSize)/2 + offset}px`;
+                });
+            }
+            
+            function updateUI() {
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                
+                playerTurnTitle.textContent = `玩家 ${gameState.currentPlayerIndex + 1} 的回合 (Player ${gameState.currentPlayerIndex + 1}'s Turn)`;
+                const playerColor = gameState.currentPlayerIndex === 0 ? '#f59e0b' : '#8b5cf6';
+                playerTurnTitle.style.color = playerColor;
+
+                moneyDisplay.textContent = `¥${currentPlayer.money}`;
+                shoppingListDisplay.innerHTML = Object.entries(currentPlayer.shoppingList.items).map(([key, item]) => {
+                    return `<li class="flex justify-between items-center ${item.collected ? 'text-gray-400 line-through' : ''}">
+                                <span>${item.name}</span>
+                                <span class="font-semibold">${item.collected ? '✅' : `¥${item.cost}`}</span>
+                            </li>`;
+                }).join('');
+                updateMovementPoints(currentPlayer);
+                renderTransportOptions();
+
+                playerPawns.forEach((pawn, index) => {
+                    pawn.classList.toggle('active', index === gameState.currentPlayerIndex);
+                });
+            }
+
+            function renderTransportOptions() {
+                transportOptionsContainer.innerHTML = '';
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                const currentCell = boardData[currentPlayer.y * BOARD_SIZE + currentPlayer.x];
+
+                Object.entries(TRANSPORT).forEach(([key, transport]) => {
+                    const btn = document.createElement('button');
+                    btn.id = `transport-${key}`;
+                    btn.classList.add('transport-btn');
+
+                    let isAvailable = true;
+                    let restrictionText = '';
+                    if (transport.requires) {
+                        if (transport.requires === 'bike_rental' && currentCell.type !== 'bike_rental') {
+                            isAvailable = false;
+                            restrictionText = '必须在自行车租赁点使用 (Must be used at a Bike Rental point).';
+                        }
+                         if (transport.requires === 'subway' && currentCell.type !== 'subway') {
+                            isAvailable = false;
+                            restrictionText = '必须在地铁站使用 (Must be used at a Subway Station).';
+                        }
+                    }
+
+                    btn.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <span class="font-semibold">${transport.name}</span>
+                            <span class="text-sm font-bold ${transport.cost > 0 ? 'text-red-500' : 'text-green-500'}">
+                                ${transport.cost > 0 ? `¥${transport.cost}` : '免费 (Free)'}
+                            </span>
+                        </div>
+                    `;
+                    
+                    if (!isAvailable) {
+                        btn.classList.add('disabled');
+                        btn.disabled = true;
+                        btn.title = restrictionText;
+                    } else {
+                        btn.onclick = () => selectTransport(key);
+                    }
+                    transportOptionsContainer.appendChild(btn);
+                });
+            }
+            
+            function selectTransport(key) {
+                if (gameState.isMoving) return;
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                const transportName = TRANSPORT[key].name;
+                
+                if (TRANSPORT[key].cost && currentPlayer.money < TRANSPORT[key].cost) {
+                    logMessage(`资金不足! 无法支付 ${transportName} 的费用. (INSUFFICIENT FUNDS! Cannot afford ${transportName}.)`);
+                    return;
+                }
+
+                currentPlayer.selectedTransport = key;
+                
+                document.querySelectorAll('.transport-btn').forEach(b => b.classList.remove('selected'));
+                document.getElementById(`transport-${key}`).classList.add('selected');
+                
+                diceBtn.classList.remove('btn-disabled');
+                diceBtn.disabled = false;
+                logMessage(`玩家 ${gameState.currentPlayerIndex + 1} 选择了: ${transportName}. 请掷骰子. (Player ${gameState.currentPlayerIndex + 1} selected: ${transportName}. Please roll the dice.)`);
+            }
+
+            function handleDiceRoll() {
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                if (!currentPlayer.selectedTransport || gameState.isMoving) return;
+                
+                const transport = TRANSPORT[currentPlayer.selectedTransport];
+                
+                if (currentPlayer.selectedTransport === 'subway' && currentPlayer.freeSubway) {
+                    currentPlayer.freeSubway = false;
+                    logMessage("使用了一张免费地铁票! (Used a FREE subway ticket!)");
+                } else if (transport.cost > 0) {
+                    updateMoney(-transport.cost, currentPlayer);
+                }
+                
+                gameState.isMoving = true;
+                diceBtn.disabled = true;
+                diceBtn.classList.add('btn-disabled');
+
+                if (transport.special && currentPlayer.selectedTransport === 'subway') {
+                    handleSubwayMove();
+                    return;
+                }
+                
+                const roll = Math.floor(Math.random() * 6) + 1;
+                diceResultDisplay.textContent = roll;
+                
+                let points = roll * transport.multiplier;
+                if(transport.bonus) points += transport.bonus;
+                
+                currentPlayer.movementPoints = points;
+                updateMovementPoints(currentPlayer);
+                logMessage(`掷出了 ${roll} 点! 你有 ${points} 步数. (Rolled a ${roll}! You have ${points} movement points.)`);
+                highlightMoveableSquares();
+            }
+            
+            function updateMovementPoints(player) {
+                movementPointsDisplay.textContent = player.movementPoints;
+            }
+            
+            function logMessage(msg) {
+                const p = document.createElement('p');
+                p.textContent = msg;
+                gameLog.prepend(p);
+            }
+            
+            function highlightMoveableSquares() {
+                document.querySelectorAll('.grid-cell').forEach(c => c.classList.remove('moveable'));
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                if (currentPlayer.movementPoints > 0) {
+                    const adjacent = [
+                        {x: currentPlayer.x, y: currentPlayer.y - 1}, {x: currentPlayer.x, y: currentPlayer.y + 1},
+                        {x: currentPlayer.x - 1, y: currentPlayer.y}, {x: currentPlayer.x + 1, y: currentPlayer.y}
+                    ];
+                    adjacent.forEach(pos => {
+                        if (pos.x >= 0 && pos.x < BOARD_SIZE && pos.y >= 0 && pos.y < BOARD_SIZE) {
+                            const index = pos.y * BOARD_SIZE + pos.x;
+                            document.querySelector(`[data-index='${index}']`).classList.add('moveable');
+                        }
+                    });
+                }
+            }
+            
+            function handleCellClick(index) {
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                 if (gameState.isTeleporting) {
+                    const cell = boardData[index];
+                    if(cell.type === 'location') {
+                        currentPlayer.x = index % BOARD_SIZE;
+                        currentPlayer.y = Math.floor(index / BOARD_SIZE);
+                        gameState.isTeleporting = false;
+                        renderPlayers();
+                        logMessage(`传送至 ${cell.name}. (Teleported to ${cell.name}.)`);
+                        switchTurn();
+                    }
+                    return;
+                }
+                if (currentPlayer.movementPoints <= 0) return;
+                
+                const targetX = index % BOARD_SIZE;
+                const targetY = Math.floor(index / BOARD_SIZE);
+                
+                const isAdjacent = Math.abs(targetX - currentPlayer.x) + Math.abs(targetY - currentPlayer.y) === 1;
+
+                if (isAdjacent) {
+                    currentPlayer.x = targetX;
+                    currentPlayer.y = targetY;
+                    currentPlayer.movementPoints--;
+                    renderPlayers();
+                    updateMovementPoints(currentPlayer);
+                    
+                    if (currentPlayer.movementPoints > 0) {
+                        highlightMoveableSquares();
+                    } else {
+                        document.querySelectorAll('.grid-cell').forEach(c => c.classList.remove('moveable'));
+                        logMessage("步数用尽. (Out of movement points.)");
+                        processEndTurnActions();
+                    }
+                }
+            }
+
+            function processEndTurnActions() {
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                const cellIndex = currentPlayer.y * BOARD_SIZE + currentPlayer.x;
+                const currentCell = boardData[cellIndex];
+                let turnSwitchDelayed = false;
+
+                if(currentCell.type === 'location') {
+                    handleLocationAction(currentCell.id);
+                    turnSwitchDelayed = true;
+                } else if (['task', 'action', 'challenge'].includes(currentCell.type)) {
+                    drawCard(currentCell.type);
+                    turnSwitchDelayed = true;
+                }
+
+                if (!turnSwitchDelayed) {
+                    switchTurn();
+                }
+            }
+            
+            function switchTurn() {
+                if(checkWinCondition()) return;
+                gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % players.length;
+                startTurn();
+            }
+
+
+            function handleLocationAction(locationId) {
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                const locationName = LOCATIONS[locationId].name;
+                logMessage(`玩家 ${gameState.currentPlayerIndex + 1} 到达了 ${locationName}. (Player ${gameState.currentPlayerIndex + 1} arrived at ${locationName}.)`);
+                
+                const itemToBuy = Object.entries(currentPlayer.shoppingList.items)
+                    .find(([key, item]) => item.location === locationId && !item.collected);
+
+                if (itemToBuy) {
+                    const [key, item] = itemToBuy;
+                    const itemName = item.name;
+                    if (currentPlayer.money >= item.cost) {
+                         showModal(
+                            `购买物品 (Buy Item)`,
+                            `你想花费 ¥${item.cost} 在 ${locationName} 购买 ${itemName} 吗? (Do you want to spend ¥${item.cost} to buy ${itemName} at ${locationName}?)`,
+                            "购买 (Buy)",
+                            () => {
+                                updateMoney(-item.cost, currentPlayer);
+                                item.collected = true;
+                                logMessage(`成功购买了 ${itemName}! (Successfully bought ${itemName}!)`);
+                                updateUI();
+                                switchTurn();
+                            },
+                            "取消 (Cancel)", null, switchTurn
+                        );
+                    } else {
+                        logMessage(`资金不足，无法购买 ${itemName}. (Insufficient funds to buy ${itemName}.)`);
+                        switchTurn();
+                    }
+                } else {
+                    switchTurn();
+                }
+            }
+
+            function handleSubwayMove() {
+                 const currentPlayer = players[gameState.currentPlayerIndex];
+                 const currentCell = boardData[currentPlayer.y * BOARD_SIZE + currentPlayer.x];
+                 const otherStations = boardData.map((cell, index) => ({...cell, index}))
+                    .filter(cell => cell.type === 'subway' && cell.index !== (currentPlayer.y * BOARD_SIZE + currentPlayer.x));
+                
+                const targetStation = otherStations.find(s => s.line === currentCell.line);
+                if (targetStation) {
+                    currentPlayer.x = targetStation.index % BOARD_SIZE;
+                    currentPlayer.y = Math.floor(targetStation.index / BOARD_SIZE);
+                    renderPlayers();
+                    logMessage(`乘坐了 ${currentCell.line === 'red' ? '红色' : '蓝色'} 地铁线到另一个车站. (Took the ${currentCell.line === 'red' ? 'Red' : 'Blue'} subway line to another station.)`);
+                }
+                processEndTurnActions();
+            }
+            
+            function drawCard(type) {
+                const deck = CARDS[type];
+                const card = deck[Math.floor(Math.random() * deck.length)];
+                const currentPlayer = players[gameState.currentPlayerIndex];
+
+                showModal(
+                    `<div class="font-bold text-2xl">${card.title}</div>`,
+                    `<p class="text-gray-700 mb-2 text-lg">${card.text}</p>`,
+                    "确定 (OK)",
+                    () => { 
+                        card.effect(currentPlayer);
+                        switchTurn();
+                    },
+                    null,
+                    `${type}-card`
+                );
+            }
+            
+            function updateMoney(amount, player) {
+                player.money += amount;
+                updateUI();
+            }
+
+            function enableLocationTeleport() {
+                gameState.isTeleporting = true;
+                document.querySelectorAll('.grid-cell.location').forEach(el => el.classList.add('moveable'));
+            }
+
+            function checkWinCondition() {
+                if (gameState.gameOver) return true;
+                const currentPlayer = players[gameState.currentPlayerIndex];
+                const allCollected = Object.values(currentPlayer.shoppingList.items).every(item => item.collected);
+                if (allCollected && currentPlayer.x === 0 && currentPlayer.y === 0) {
+                    gameState.gameOver = true;
+                     showModal(
+                        `🎉 玩家 ${gameState.currentPlayerIndex + 1} 获胜! (Player ${gameState.currentPlayerIndex + 1} Wins!)`,
+                        '你成功买完了所有物品并回到了家! (You successfully bought all items and returned home!)',
+                        '再玩一次 (Play Again)',
+                        initGame
+                    );
+                    return true;
+                } else if (allCollected) {
+                    logMessage(`玩家 ${gameState.currentPlayerIndex + 1} 已集齐所有物品! 快速回家! (Player ${gameState.currentPlayerIndex + 1} has collected all items! Head home quickly!)`);
+                }
+                return false;
+            }
+            
+            function showModal(title, text, buttonText, onConfirm, onCancelText, cardClass = '', onCancel) {
+                modalContainer.innerHTML = `
+                    <div class="modal-overlay">
+                        <div class="modal-content ${cardClass ? 'card-modal' : ''} ${cardClass}">
+                            <h2 class="text-2xl font-bold mb-4">${title}</h2>
+                            <div>${text}</div>
+                            <div class="space-x-4 mt-6">
+                                ${onCancelText ? `<button id="modal-cancel-btn" class="btn btn-secondary">${onCancelText}</button>` : ''}
+                                <button id="modal-confirm-btn" class="btn btn-primary">${buttonText}</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                document.getElementById('modal-confirm-btn').onclick = () => {
+                    if (onConfirm) onConfirm();
+                    modalContainer.innerHTML = '';
+                };
+
+                if (onCancelText) {
+                     document.getElementById('modal-cancel-btn').onclick = () => {
+                        if (onCancel) onCancel();
+                        modalContainer.innerHTML = '';
+                    };
+                }
+            }
+            
+            // --- EVENT LISTENERS ---
+            diceBtn.addEventListener('click', handleDiceRoll);
+            restartBtn.addEventListener('click', () => {
+                showModal('重新开始游戏? (Restart Game?)', '你确定要放弃当前进度并重新开始游戏吗? (Are you sure you want to abandon the current progress and restart the game?)', '确认 (Confirm)', initGame, '取消 (Cancel)');
+            });
+            window.addEventListener('resize', renderPlayers);
+
+            // --- INITIALIZE ---
+            initGame();
+        });
+    </script>
+
+</body>
+</html>
